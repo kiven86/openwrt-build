@@ -93,7 +93,9 @@ jobs:
         run: |
           cp "${{ inputs.config }}" openwrt/.config
           # 开启 ccache，OpenWrt 会把 CCACHE_DIR 固定到 $(TOPDIR)/.ccache
-          sed -i '/^#\? \?CONFIG_CCACHE/d' openwrt/.config
+          # CONFIG_CCACHE 的提示依赖 CONFIG_DEVEL，不开 DEVEL 会被 defconfig 丢掉
+          sed -i '/^#\? \?CONFIG_DEVEL/d; /^#\? \?CONFIG_CCACHE/d' openwrt/.config
+          echo 'CONFIG_DEVEL=y' >> openwrt/.config
           echo 'CONFIG_CCACHE=y' >> openwrt/.config
           if [ -d diy/files ]; then cp -r diy/files openwrt/files; fi
           if [ -f diy/diy.sh ]; then
@@ -103,6 +105,7 @@ jobs:
           fi
           cd openwrt
           make defconfig
+          grep -E '^CONFIG_(DEVEL|CCACHE)=' .config || true
 
       - name: Download packages
         run: |
