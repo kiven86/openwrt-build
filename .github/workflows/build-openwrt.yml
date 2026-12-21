@@ -56,8 +56,9 @@ jobs:
 
       # 缓存必须在 Clone 之后：dl 和 .ccache 都在 openwrt/ 下
       # dl 用固定 key：内容稳定，只在首次构建时上传，避免每次 run 重复占配额
-      - name: Cache downloads (dl)
-        uses: actions/cache@v4
+      - name: Restore downloads (dl)
+        id: dl-cache
+        uses: actions/cache/restore@v4
         with:
           path: openwrt/dl
           key: dl-${{ inputs.ref }}-${{ hashFiles('diy/feeds.conf', 'configs/*.config') }}
@@ -65,8 +66,8 @@ jobs:
             dl-${{ inputs.ref }}-
 
       # ccache 用 run_id 作后缀：GitHub 缓存不可覆盖，每次另存一份，restore-keys 命中最近一份
-      - name: Cache ccache
-        uses: actions/cache@v4
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
         with:
           path: openwrt/.ccache
           key: ccache-${{ inputs.ref }}-${{ hashFiles('configs/*.config', 'diy/**') }}-${{ github.run_id }}
@@ -111,7 +112,9 @@ jobs:
         run: |
           cd openwrt
           make download -j"$(nproc)"
-          find dl -size -1024c -type f -delete
+          # 清掉失败的残缺下载，但绝不能碰 go-mod-cache：Go 模块里大量 .go/.mod/.info 都小于 1KB，
+          # 删掉会导致 yq/mihomo 等 Go 包报 "no required module provides package"
+          find dl -type f -size -1024c -not -path 'dl/go-mod-cache/*' -delete
 
       - name: Compile firmware
         run: |
@@ -123,6 +126,21 @@ jobs:
         run: |
           CCACHE_DIR="$PWD/openwrt/.ccache" ccache -s || true
           du -sh openwrt/dl openwrt/.ccache 2>/dev/null || true
+
+      # 用 cache/save 显式保存并加 if: always()：actions/cache 的 post 保存步骤在失败时会被跳过
+      - name: Save downloads (dl)
+        if: always() && steps.dl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/dl
+          key: dl-${{ inputs.ref }}-${{ hashFiles('diy/feeds.conf', 'configs/*.config') }}
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ inputs.ref }}-${{ hashFiles('configs/*.config', 'diy/**') }}-${{ github.run_id }}
 
       - name: Collect firmware
         run: |
