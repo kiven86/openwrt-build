@@ -23,7 +23,7 @@ env:
   TZ: Asia/Shanghai
   # ccache 跨 runner 复用：按编译器内容而非 mtime 校验，否则永远不命中
   CCACHE_COMPILERCHECK: content
-  CCACHE_MAXSIZE: 3G
+  CCACHE_MAXSIZE: 4G
 
 jobs:
   build:
@@ -55,13 +55,13 @@ jobs:
           git clone --depth 1 --branch "${{ inputs.ref }}" "${{ inputs.repo }}" openwrt
 
       # 缓存必须在 Clone 之后：dl 和 .ccache 都在 openwrt/ 下
-      # dl 用固定 key：内容稳定，只在首次构建时上传，避免每次 run 重复占配额
+      # dl 用固定 key（不带 config 哈希）：dl 里的 tarball 与配置无关，避免每次改配置就多存一份 1.6GB
       - name: Restore downloads (dl)
         id: dl-cache
         uses: actions/cache/restore@v4
         with:
           path: openwrt/dl
-          key: dl-${{ inputs.ref }}-${{ hashFiles('diy/feeds.conf', 'configs/*.config') }}
+          key: dl-${{ inputs.ref }}
           restore-keys: |
             dl-${{ inputs.ref }}-
 
@@ -133,7 +133,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: openwrt/dl
-          key: dl-${{ inputs.ref }}-${{ hashFiles('diy/feeds.conf', 'configs/*.config') }}
+          key: dl-${{ inputs.ref }}
 
       - name: Save ccache
         if: always()
