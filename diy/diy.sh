@@ -29,4 +29,11 @@ config rule
 	option target		ACCEPT
 EOF
 
+# Argon theme: cannot be used as a feed because its Makefile sits at the repo root
+# (feeds' scan.mk strips "feeds/<name>/" and expects "<pkgdir>/Makefile", so a root
+# Makefile produces a bogus package name and the feed is ignored). Clone it as a
+# local package under package/ instead. Its uci-defaults sets itself as the default theme.
+rm -rf package/argon
+git clone --depth 1 --branch v3.2.2 https://github.com/jerrykuku/luci-theme-argon.git package/argon
+
 echo "diy.sh finished"
