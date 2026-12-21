@@ -21,6 +21,9 @@ permissions:
 
 env:
   TZ: Asia/Shanghai
+  # ccache 跨 runner 复用：按编译器内容而非 mtime 校验，否则永远不命中
+  CCACHE_COMPILERCHECK: content
+  CCACHE_MAXSIZE: 3G
 
 jobs:
   build:
@@ -51,6 +54,26 @@ jobs:
         run: |
           git clone --depth 1 --branch "${{ inputs.ref }}" "${{ inputs.repo }}" openwrt
 
+      # 缓存必须在 Clone 之后：dl 和 .ccache 都在 openwrt/ 下
+      # dl 用固定 key：内容稳定，只在首次构建时上传，避免每次 run 重复占配额
+      - name: Cache downloads (dl)
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: dl-${{ inputs.ref }}-${{ hashFiles('diy/feeds.conf', 'configs/*.config') }}
+          restore-keys: |
+            dl-${{ inputs.ref }}-
+
+      # ccache 用 run_id 作后缀：GitHub 缓存不可覆盖，每次另存一份，restore-keys 命中最近一份
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: openwrt/.ccache
+          key: ccache-${{ inputs.ref }}-${{ hashFiles('configs/*.config', 'diy/**') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ inputs.ref }}-${{ hashFiles('configs/*.config', 'diy/**') }}-
+            ccache-${{ inputs.ref }}-
+
       - name: Load custom feeds
         run: |
           if [ -f diy/feeds.conf ]; then cat diy/feeds.conf >> openwrt/feeds.conf.default; fi
@@ -69,6 +92,9 @@ jobs:
       - name: Load config
         run: |
           cp "${{ inputs.config }}" openwrt/.config
+          # 开启 ccache，OpenWrt 会把 CCACHE_DIR 固定到 $(TOPDIR)/.ccache
+          sed -i '/^#\? \?CONFIG_CCACHE/d' openwrt/.config
+          echo 'CONFIG_CCACHE=y' >> openwrt/.config
           if [ -d diy/files ]; then cp -r diy/files openwrt/files; fi
           if [ -f diy/diy.sh ]; then
             cp diy/diy.sh openwrt/diy.sh
@@ -88,6 +114,12 @@ jobs:
         run: |
           cd openwrt
           make -j"$(nproc)" V=s || make -j1 V=s
+
+      - name: Show ccache stats
+        if: always()
+        run: |
+          CCACHE_DIR="$PWD/openwrt/.ccache" ccache -s || true
+          du -sh openwrt/dl openwrt/.ccache 2>/dev/null || true
 
       - name: Collect firmware
         run: |
