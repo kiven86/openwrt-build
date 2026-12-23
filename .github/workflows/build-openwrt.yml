@@ -145,9 +145,12 @@ jobs:
       - name: Collect firmware
         run: |
           mkdir -p firmware
-          cd openwrt/bin/targets
-          find . -type f \( -name "*.bin" -o -name "*.img" -o -name "*.img.gz" -o -name "*.manifest" -o -name "sha256sums" \) -exec cp -t ../../../firmware {} +
-          ls -lh ../../../firmware
+          cd openwrt/bin/targets/x86/64
+          # 只保留 squashfs combined 镜像（BIOS + UEFI）和 manifest，去掉 ext4 / rootfs / kernel 等变体
+          find . -maxdepth 1 -type f \( -name "*squashfs-combined*.img.gz" -o -name "openwrt-x86-64-generic.manifest" \) -exec cp -t ../../../firmware {} +
+          cd ../../../firmware
+          sha256sum openwrt-*.img.gz openwrt-*.manifest > sha256sums
+          ls -lh
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
