@@ -144,11 +144,11 @@ jobs:
 
       - name: Collect firmware
         run: |
-          mkdir -p firmware
+          mkdir -p "$GITHUB_WORKSPACE/firmware"
           cd openwrt/bin/targets/x86/64
           # 只保留 squashfs combined 镜像（BIOS + UEFI）和 manifest，去掉 ext4 / rootfs / kernel 等变体
-          find . -maxdepth 1 -type f \( -name "*squashfs-combined*.img.gz" -o -name "openwrt-x86-64-generic.manifest" \) -exec cp -t ../../../firmware {} +
-          cd ../../../firmware
+          find . -maxdepth 1 -type f \( -name "*squashfs-combined*.img.gz" -o -name "openwrt-x86-64-generic.manifest" \) -exec cp -t "$GITHUB_WORKSPACE/firmware" {} +
+          cd "$GITHUB_WORKSPACE/firmware"
           sha256sum openwrt-*.img.gz openwrt-*.manifest > sha256sums
           ls -lh
 
